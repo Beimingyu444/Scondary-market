@@ -1,0 +1,114 @@
+{
+  "data": {
+    "sample_csv": "data/sample_transactions.csv",
+    "required_columns": [
+      "transaction_id",
+      "category",
+      "original_price",
+      "sold_price",
+      "condition",
+      "accessories",
+      "days_used"
+    ],
+    "condition_whitelist": [
+      "全新",
+      "几乎全新",
+      "轻微使用",
+      "明显使用",
+      "严重磨损"
+    ],
+    "accessories_whitelist": [
+      "原装全套",
+      "部分配件",
+      "单机"
+    ],
+    "min_valid_samples": 50,
+    "outlier_iqr_multiplier": 3.0,
+    "dirty_ratio_threshold": 0.15,
+    "price_min": 1.0,
+    "price_max": 200000.0,
+    "days_used_max": 3650
+  },
+  "valuation": {
+    "condition_coefficients": {
+      "全新": 1.0,
+      "几乎全新": 0.9,
+      "轻微使用": 0.78,
+      "明显使用": 0.62,
+      "严重磨损": 0.45
+    },
+    "accessory_coefficients": {
+      "原装全套": 1.05,
+      "部分配件": 1.0,
+      "单机": 0.93
+    },
+    "category_coefficients": {
+      "手机": 1.0,
+      "笔记本": 0.95,
+      "耳机": 0.88,
+      "相机": 0.92
+    },
+    "daily_decay_rate": 0.0006,
+    "premium_tiers": [
+      {
+        "name": "抄底好价",
+        "max_premium": -0.12,
+        "advice": "明显低于参考价，可作为优先入手候选，仍需核对实物成色与配件。"
+      },
+      {
+        "name": "合理偏低",
+        "max_premium": -0.03,
+        "advice": "略低于市场参考，性价比偏好，适合近期入手。"
+      },
+      {
+        "name": "价格合理",
+        "max_premium": 0.08,
+        "advice": "接近量化参考价，可入手；若非急用可再观察一周降价。"
+      },
+      {
+        "name": "偏高慎入",
+        "max_premium": 999.0,
+        "advice": "高于参考价，建议议价或等待模拟降价区间再考虑。"
+      }
+    ]
+  },
+  "simulation": {
+    "random_seed": 20261208,
+    "n_simulations": 2000,
+    "forecast_days": 30,
+    "volatility": 0.012,
+    "max_volatility": 0.2,
+    "min_n_simulations": 10,
+    "max_n_simulations": 20000,
+    "max_forecast_days": 365,
+    "confidence_threshold": 0.9,
+    "buy_zone_quantile": [0.05, 0.25],
+    "path_keep": 20
+  },
+  "visualization": {
+    "output_dir": "output/charts",
+    "dpi": 72,
+    "figsize": [10, 6],
+    "font_family": "Microsoft YaHei, SimHei, sans-serif",
+    "max_paths_drawn": 40
+  },
+  "storage": {
+    "result_dir": "output/results",
+    "history_filename": "history.json",
+    "indent": 2
+  },
+  "logging": {
+    "level": "INFO",
+    "log_file": "logs/app.log",
+    "max_bytes": 1048576,
+    "backup_count": 3
+  },
+  "target": {
+    "category": "手机",
+    "original_price": 6999.0,
+    "listed_price": 4280.0,
+    "condition": "轻微使用",
+    "accessories": "原装全套",
+    "days_used": 210
+  }
+}

@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<title>二手数码抄底助手 · 折价评估与蒙特卡洛模拟</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #0f1420; color: #e8edf5; min-height: 100vh;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 24px 48px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+  header .logo {
+    width: 46px; height: 46px; border-radius: 12px; flex-shrink: 0;
+    background: linear-gradient(135deg, #4f8cff, #7b5cff);
+    display: flex; align-items: center; justify-content: center; font-size: 24px;
+  }
+  h1 { font-size: 23px; margin: 0; letter-spacing: .5px; }
+  .sub { color: #8b98ad; font-size: 13px; margin: 4px 0 26px 60px; }
+  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+  .panel {
+    background: #181e2c; border: 1px solid #262f42; border-radius: 14px;
+    padding: 20px 22px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+  .panel h2 { font-size: 15px; margin: 0 0 18px; color: #9fb2cf; font-weight: 600; letter-spacing: .5px; }
+  .field { margin-bottom: 18px; }
+  .field label { display: block; font-size: 13px; margin-bottom: 8px; color: #c4d0e2; }
+  .field label b { float: right; color: #6fa8ff; font-weight: 600; }
+  select, input[type=number] {
+    width: 100%; padding: 9px 11px; border-radius: 8px;
+    background: #101625; color: #e8edf5;
+    border: 1px solid #2c3649; font-size: 14px; font-family: inherit;
+  }
+  input[type=range] {
+    width: 100%; accent-color: #5b8cff; cursor: pointer;
+  }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button {
+    flex: 1; min-width: 62px; padding: 8px 4px; border-radius: 8px;
+    background: #101625; border: 1px solid #2c3649; color: #aeb9cc;
+    font-size: 12.5px; cursor: pointer; font-family: inherit; transition: .15s;
+  }
+  .seg button:hover { border-color: #4f8cff; color: #fff; }
+  .seg button.on { background: #3457d5; border-color: #4f8cff; color: #fff; font-weight: 600; }
+  .runbtn {
+    width: 100%; padding: 13px; border: none; border-radius: 10px; cursor: pointer;
+    background: linear-gradient(135deg, #4f8cff, #6d5cff); color: #fff;
+    font-size: 15px; font-weight: 600; margin-top: 6px; font-family: inherit;
+    box-shadow: 0 6px 18px rgba(79,140,255,.35);
+  }
+  .runbtn:hover { filter: brightness(1.1); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .kpi {
+    background: #181e2c; border: 1px solid #262f42; border-radius: 12px;
+    padding: 15px 16px;
+  }
+  .kpi .t { font-size: 12px; color: #8b98ad; margin-bottom: 8px; }
+  .kpi .v { font-size: 24px; font-weight: 700; letter-spacing: -.5px; }
+  .kpi .d { font-size: 11px; color: #6f7c92; margin-top: 4px; }
+  .up { color: #ff5c5c; } .down { color: #35c98a; } .blue { color: #5b9cff; }
+  .grade {
+    display: inline-block; padding: 3px 10px; border-radius: 20px;
+    font-size: 12px; font-weight: 600; margin-top: 6px;
+  }
+  .g-cheap { background: rgba(53,201,138,.15); color: #35c98a; }
+  .g-ok { background: rgba(91,156,255,.15); color: #5b9cff; }
+  .g-high { background: rgba(255,92,92,.15); color: #ff6b6b; }
+  .advice {
+    background: linear-gradient(90deg, rgba(91,156,255,.12), transparent);
+    border-left: 3px solid #5b9cff; border-radius: 6px;
+    padding: 12px 15px; font-size: 13.5px; color: #cdd9ec; margin-bottom: 20px; line-height: 1.6;
+  }
+  .chartbox { background: #181e2c; border: 1px solid #262f42; border-radius: 12px; padding: 16px 18px; margin-bottom: 18px; }
+  .chartbox h3 { font-size: 14px; margin: 0 0 12px; color: #9fb2cf; }
+  svg { width: 100%; display: block; }
+  .axis { stroke: #3a465c; stroke-width: 1; }
+  .gridline { stroke: #242d3e; stroke-width: 1; }
+  .tick { fill: #6f7c92; font-size: 10px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .stat { background: #101625; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #8b98ad; }
+  .stat b { display: block; font-size: 16px; color: #e8edf5; margin-top: 4px; }
+  .foot { text-align: center; color: #5f6b80; font-size: 11.5px; margin-top: 26px; line-height: 1.8; }
+  .tag { display:inline-block; background:#222c40; color:#8fa4c4; font-size:11px; padding:2px 8px; border-radius:5px; margin-left:8px; }
+  /* ==== 变化反馈样式 ==== */
+  @keyframes flashHL {
+    0%   { background:#2b4a78; border-color:#6fa8ff; transform: scale(1.05); box-shadow:0 0 22px rgba(111,168,255,.6); }
+    100% { background:#181e2c; border-color:#262f42; transform: scale(1); box-shadow:none; }
+  }
+  .kpi.flash { animation: flashHL 1.3s ease-out; }
+  .delta { display:block; font-size:11px; margin-top:4px; font-weight:700; min-height:14px; }
+  .delta.up { color:#ff6b6b; } .delta.down { color:#35c98a; } .delta.flat { color:#5f6b80; font-weight:400; }
+  .broadcast {
+    background: linear-gradient(90deg, rgba(255,180,84,.16), rgba(255,180,84,.03));
+    border: 1px solid rgba(255,180,84,.35); border-left: 4px solid #ffb454;
+    border-radius: 8px; padding: 12px 16px; margin-bottom: 18px;
+    font-size: 13.5px; color: #ffd9a0; line-height: 1.8;
+  }
+  .broadcast b { color:#ffb454; }
+  .chg { color:#fff; background:rgba(255,255,255,.12); padding:1px 8px; border-radius:4px; margin:0 2px; font-weight:600; }
+  .broadcast .hint { color:#a99878; }
+  .arrow-up { color:#ff6b6b; font-weight:700; } .arrow-down { color:#35c98a; font-weight:700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">📉</div>
+    <div>
+      <h1>二手数码抄底助手 <span class="tag">折价评估 · 蒙特卡洛模拟</span></h1>
+    </div>
+  </header>
+  <div class="sub">基于 240 条历史成交数据 · 固定随机种子 20261208 · 纯前端可复现</div>
+
+  <div class="grid">
+    <!-- 左侧：参数面板 -->
+    <div class="panel">
+      <h2>⚙️ 商品参数</h2>
+
+      <div class="field">
+        <label>商品品类</label>
+        <div class="seg" id="catSeg"></div>
+      </div>
+
+      <div class="field">
+        <label>原价 <b id="origLabel">¥6999</b></label>
+        <input type="range" id="orig" min="500" max="20000" step="100" value="6999">
+      </div>
+
+      <div class="field">
+        <label>当前标价 <b id="listLabel">¥4280</b></label>
+        <input type="range" id="list" min="100" max="20000" step="20" value="4280">
+      </div>
+
+      <div class="field">
+        <label>成色</label>
+        <div class="seg" id="condSeg"></div>
+      </div>
+
+      <div class="field">
+        <label>配件</label>
+        <div class="seg" id="accSeg"></div>
+      </div>
+
+      <div class="field">
+        <label>使用天数 <b id="daysLabel">210 天</b></label>
+        <input type="range" id="days" min="0" max="900" step="10" value="210">
+      </div>
+
+      <div class="field">
+        <label>预测天数 <b id="fcLabel">30 天</b></label>
+        <input type="range" id="fc" min="7" max="180" step="1" value="30">
+      </div>
+
+      <div class="field">
+        <label>波动率 <b id="volLabel">0.012</b></label>
+        <input type="range" id="vol" min="0.002" max="0.08" step="0.001" value="0.012">
+      </div>
+
+      <div class="field">
+        <label>随机种子 <b id="seedLabel">20261208</b> <span style="color:#6f7c92;font-weight:normal">（相同种子结果一致）</span></label>
+        <div style="display:flex;gap:8px">
+          <input type="number" id="seed" value="20261208" style="flex:1">
+          <button id="reseedBtn" title="换一个随机种子" style="padding:0 14px;border-radius:8px;border:1px solid #2c3649;background:#101625;color:#aeb9cc;cursor:pointer;font-family:inherit;white-space:nowrap">🎲 换一个</button>
+        </div>
+      </div>
+
+      <button class="runbtn" id="runBtn">▶ 重新模拟</button>
+    </div>
+
+    <!-- 右侧：结果 -->
+    <div>
+      <div class="broadcast" id="broadcast">
+        <span class="hint">🎬 演示提示：拖动左侧任意参数或点「🎲 换一个」，这里会用 <b>红色▲ / 绿色▼</b> 标出每个结果的变化，下方图表会叠加<b>灰色虚线（改动前）</b>做对比。</span>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi" id="cardRef"><div class="t">参考估价</div><div class="v blue" id="kRef">—</div><div class="d">多因子折价模型</div><span class="delta" id="deltaRef"></span></div>
+        <div class="kpi" id="cardPrem"><div class="t">溢价率</div><div class="v" id="kPrem">—</div><div class="d" id="kGrade">—</div><span class="delta" id="deltaPrem"></span></div>
+        <div class="kpi" id="cardDrop"><div class="t">降价概率</div><div class="v down" id="kDrop">—</div><div class="d" id="kDropD">未来价格低于当前</div><span class="delta" id="deltaDrop"></span></div>
+        <div class="kpi" id="cardZone"><div class="t">建议入手区间</div><div class="v" style="font-size:17px" id="kZone">—</div><div class="d">5% ~ 25% 分位</div><span class="delta" id="deltaZone"></span></div>
+      </div>
+
+      <div class="advice" id="advice">拖动左侧参数，实时查看估价与入手时机建议。</div>
+
+      <div class="chartbox">
+        <h3>📈 蒙特卡洛价格路径模拟（GBM · 2000 次）</h3>
+        <svg id="pathChart" viewBox="0 0 760 300"></svg>
+        <div class="stats">
+          <div class="stat">终点均值<b id="sMean">—</b></div>
+          <div class="stat">终点标准差<b id="sStd">—</b></div>
+          <div class="stat">90% 置信区间<b id="sCI">—</b></div>
+        </div>
+      </div>
+
+      <div class="chartbox">
+        <h3>📊 终点价格分布直方图</h3>
+        <svg id="histChart" viewBox="0 0 760 220"></svg>
+        <div class="stats">
+          <div class="stat">5% 分位<b id="q5">—</b></div>
+          <div class="stat">50% 分位<b id="q50">—</b></div>
+          <div class="stat">95% 分位<b id="q95">—</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    数据来源：240 条固定种子程序化生成的历史成交记录（data/sample_transactions.csv）<br>
+    模型：成色 × 配件 × 品类 × 时间指数衰减折价 · 几何布朗运动（GBM）价格模拟 · 固定随机种子保证可复现<br>
+    本工具仅供估价参考，实际交易请核对实物成色与配件完整性。
+  </div>
+</div>
+
+<script>
+// ===== 与 Python 引擎完全一致的系数表（来自 config.json）=====
+const COND = {全新:1.0, 几乎全新:0.90, 轻微使用:0.78, 明显使用:0.62, 严重磨损:0.45};
+const ACC  = {原装全套:1.05, 部分配件:1.00, 单机:0.93};
+const CAT  = {手机:1.0, 笔记本:0.95, 耳机:0.88, 相机:0.92};
+const DECAY = 0.0006;
+const SEED = 20261208;
+const BASE_DISCOUNT = 0.9691;   // 历史数据反推的市场折扣基准（中位数）
+const N_SIM = 2000;
+
+const TIERS = [
+  {max:-0.12, name:"抄底好价", cls:"g-cheap", advice:"明显低于参考价，可作为优先入手候选，仍需核对实物成色与配件。"},
+  {max:-0.03, name:"合理偏低", cls:"g-ok",    advice:"略低于市场参考，性价比偏好，适合近期入手。"},
+  {max:0.08,  name:"价格合理", cls:"g-ok",    advice:"接近量化参考价，可入手；若非急用可再观察一周降价。"},
+  {max:999,   name:"偏高慎入", cls:"g-high",  advice:"高于参考价，建议议价或等待模拟降价区间再考虑。"}
+];
+
+// 状态
+const state = {cat:"手机", cond:"轻微使用", acc:"原装全套"};
+
+// 保存上一次的计算结果，用于对比展示变化
+let prev = null;
+// 记录改动来源，供播报条说明"改了什么"
+let changeNote = "";
+
+// 计算带符号的变化量文本：返回 {text, cls}
+// goodUp=true 表示数值上升是"好事"（如降价概率），用绿色；否则上升用红色
+function deltaOf(cur, oldVal, unit, goodUp, digits) {
+  if (oldVal === null || oldVal === undefined) return {text:"首次计算", cls:"flat"};
+  const diff = cur - oldVal;
+  if (Math.abs(diff) < 1e-9) return {text:"— 与上次相同", cls:"flat"};
+  const up = diff > 0;
+  const good = up === goodUp;
+  const cls = good ? "down" : "up";           // 好=绿，坏=红
+  const sign = up ? "▲ +" : "▼ ";
+  const num = digits === 0 ? Math.round(Math.abs(diff)) : Math.abs(diff).toFixed(digits);
+  return {text:`${sign}${num}${unit} 较上次`, cls};
+}
+function applyDelta(id, info) {
+  const el=document.getElementById(id);
+  el.textContent=info.text;
+  el.className="delta "+info.cls;
+}
+function flashCard(id) {
+  const el=document.getElementById(id);
+  el.classList.remove("flash");
+  void el.offsetWidth;   // 触发重排以重启动画
+  el.classList.add("flash");
+}
+
+// 确定性随机数（线性同余，固定种子，保证可复现）
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function gauss(rng) {
+  let u=0, v=0;
+  while(u===0) u=rng();
+  while(v===0) v=rng();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+function quantile(sorted, q) {
+  const pos=(sorted.length-1)*q, lo=Math.floor(pos), hi=Math.ceil(pos);
+  return sorted[lo]+(sorted[hi]-sorted[lo])*(pos-lo);
+}
+function mean(a){ return a.reduce((s,x)=>s+x,0)/a.length; }
+function stdev(a){ const m=mean(a); return Math.sqrt(a.reduce((s,x)=>s+(x-m)*(x-m),0)/(a.length-1)); }
+
+// 估价（与 Python evaluate_listing 一致）
+function estimate(original, cond, acc, cat, days) {
+  return original * BASE_DISCOUNT * COND[cond] * ACC[acc] * CAT[cat] * Math.exp(-DECAY*days);
+}
+
+// 蒙特卡洛模拟
+function simulate(start, days, vol, seed) {
+  const rng = mulberry32(seed);
+  const dt = 1/30;
+  const finals = [];
+  const paths = [];
+  for(let i=0;i<N_SIM;i++){
+    let p = start;
+    const path=[p];
+    const steps=days;
+    for(let d=0;d<steps;d++){
+      const shock = (0.0002 - 0.5*vol*vol)*dt + vol*Math.sqrt(dt)*gauss(rng);
+      p = p*Math.exp(shock);
+      path.push(p);
+    }
+    finals.push(p);
+    if(i<24) paths.push(path);
+  }
+  finals.sort((a,b)=>a-b);
+  return {
+    finals, paths,
+    dropProb: finals.filter(p=>p<start).length/N_SIM,
+    q5: quantile(finals,0.05), q25: quantile(finals,0.25),
+    q50: quantile(finals,0.5), q75: quantile(finals,0.75), q95: quantile(finals,0.95),
+    mean: mean(finals), std: stdev(finals)
+  };
+}
+
+const fmt = n => "¥"+n.toLocaleString("zh-CN",{maximumFractionDigits:0});
+const fmt2 = n => "¥"+n.toFixed(2);
+
+// 构建分段按钮
+const SEG_LABEL = {cat:"品类", cond:"成色", acc:"配件"};
+function buildSeg(id, options, key) {
+  const el = document.getElementById(id);
+  el.innerHTML = options.map(o=>`<button data-v="${o}" class="${state[key]===o?'on':''}">${o}</button>`).join("");
+  el.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    if(state[key]===b.dataset.v) return;   // 没变就不重算
+    const before=state[key];
+    state[key]=b.dataset.v;
+    el.querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b));
+    changeNote=`${SEG_LABEL[key]} <span class="chg">${before}</span> → <span class="chg">${b.dataset.v}</span>`;
+    run();
+  });
+}
+buildSeg("catSeg", Object.keys(CAT), "cat");
+buildSeg("condSeg", Object.keys(COND), "cond");
+buildSeg("accSeg", Object.keys(ACC), "acc");
+
+// 滑块联动标签
+const SLIDER_LABEL = {orig:"原价", list:"当前标价", days:"使用天数", fc:"预测天数", vol:"波动率"};
+[["orig","origLabel",v=>fmt(+v)],["list","listLabel",v=>fmt(+v)],
+ ["days","daysLabel",v=>v+" 天"],["fc","fcLabel",v=>v+" 天"],
+ ["vol","volLabel",v=>(+v).toFixed(3)]].forEach(([id,lab,f])=>{
+  const el=document.getElementById(id);
+  const lb=document.getElementById(lab);
+  let lastVal=el.value;
+  el.oninput=()=>{ lb.textContent=f(el.value); };
+  el.onchange=()=>{
+    if(el.value===lastVal) return;
+    changeNote=`${SLIDER_LABEL[id]} <span class="chg">${f(lastVal)}</span> → <span class="chg">${f(el.value)}</span>`;
+    lastVal=el.value;
+    run();
+  };
+});
+// 种子输入：改动后同步标签并重跑
+const seedEl=document.getElementById("seed");
+seedEl.onchange=()=>{
+  changeNote=`随机种子 <span class="chg">${document.getElementById("seedLabel").textContent}</span> → <span class="chg">${seedEl.value}</span>`;
+  document.getElementById("seedLabel").textContent=seedEl.value;
+  run();
+};
+// 换一个随机种子
+document.getElementById("reseedBtn").onclick=()=>{
+  const oldSeed=seedEl.value;
+  seedEl.value=Math.floor(Math.random()*90000000)+10000000;
+  changeNote=`🎲 换随机种子 <span class="chg">${oldSeed}</span> → <span class="chg">${seedEl.value}</span>（商品参数未变，只看随机波动）`;
+  document.getElementById("seedLabel").textContent=seedEl.value;
+  run();
+  flashBtn("🎲 已换种子并重新模拟");
+};
+// 主按钮：点击给出视觉反馈，明确告知已重新计算
+function flashBtn(msg){
+  const b=document.getElementById("runBtn");
+  const old=b.innerHTML;
+  b.innerHTML="✓ "+msg;
+  b.style.background="linear-gradient(135deg,#2fae74,#35c98a)";
+  setTimeout(()=>{ b.innerHTML=old; b.style.background=""; }, 1100);
+}
+document.getElementById("runBtn").onclick=()=>{ run(); flashBtn("已重新模拟完成"); };
+
+// 绘图：价格路径
+function drawPaths(paths, start, prevAvg) {
+  const svg=document.getElementById("pathChart");
+  const W=760,H=300,ml=58,mr=14,mt=12,mb=26;
+  const iw=W-ml-mr, ih=H-mt-mb;
+  let lo=Infinity,hi=-Infinity;
+  paths.forEach(p=>p.forEach(v=>{lo=Math.min(lo,v);hi=Math.max(hi,v);}));
+  // 把上次均值也纳入坐标范围，避免旧线画到图外
+  if(prevAvg) prevAvg.forEach(v=>{lo=Math.min(lo,v);hi=Math.max(hi,v);});
+  const pad=(hi-lo)*0.08; lo-=pad; hi+=pad;
+  const X=t=>ml+t*iw, Y=v=>mt+ih-(v-lo)/(hi-lo)*ih;
+  let s="";
+  // 网格与刻度
+  for(let i=0;i<=4;i++){
+    const v=lo+(hi-lo)*i/4, y=Y(v);
+    s+=`<line class="gridline" x1="${ml}" y1="${y}" x2="${W-mr}" y2="${y}"/>`;
+    s+=`<text class="tick" x="${ml-8}" y="${y+3}" text-anchor="end">¥${Math.round(v)}</text>`;
+  }
+  s+=`<line class="axis" x1="${ml}" y1="${mt+ih}" x2="${W-mr}" y2="${mt+ih}"/>`;
+  s+=`<line class="axis" x1="${ml}" y1="${mt}" x2="${ml}" y2="${mt+ih}"/>`;
+  // 基准线
+  s+=`<line x1="${ml}" y1="${Y(start)}" x2="${W-mr}" y2="${Y(start)}" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  s+=`<text x="${W-mr}" y="${Y(start)-6}" text-anchor="end" fill="#ffb454" font-size="11">当前价 ${fmt(start)}</text>`;
+  // 路径
+  const maxLen=Math.max(...paths.map(p=>p.length));
+  paths.forEach(p=>{
+    const pts=p.map((v,i)=>`${X(i/(maxLen-1))},${Y(v)}`).join(" ");
+    s+=`<polyline points="${pts}" fill="none" stroke="#4f8cff" stroke-opacity="0.28" stroke-width="1.2"/>`;
+  });
+  // 均值线
+  const avgPath=[];
+  for(let i=0;i<maxLen;i++){
+    let sum=0; paths.forEach(p=>sum+=p[Math.min(i,p.length-1)]);
+    avgPath.push(sum/paths.length);
+  }
+  // 改动前的均值线（灰色虚线）——对比用
+  if(prevAvg && prevAvg.length>1){
+    const oPts=prevAvg.map((v,i)=>`${X(i/(prevAvg.length-1))},${Y(v)}`).join(" ");
+    s+=`<polyline points="${oPts}" fill="none" stroke="#9aa7bd" stroke-width="2.4" stroke-dasharray="7 5" opacity="0.9"/>`;
+  }
+  s+=`<polyline points="${avgPath.map((v,i)=>`${X(i/(maxLen-1))},${Y(v)}`).join(' ')}" fill="none" stroke="#35c98a" stroke-width="2.8"/>`;
+  s+=`<text x="${ml}" y="${H-6}" fill="#6f7c92" font-size="11">第 0 天</text>`;
+  s+=`<text x="${W-mr}" y="${H-6}" text-anchor="end" font-size="11">`+
+     `<tspan fill="#35c98a">━ 本次均值</tspan>　`+
+     (prevAvg?`<tspan fill="#9aa7bd">┄ 改动前</tspan>`:``)+`</text>`;
+  svg.innerHTML=s;
+  return avgPath;   // 返回本次均值，供下次对比
+}
+
+// 绘图：终点分布直方图
+function drawHist(finals, start, prevMed, prevLo, prevHi) {
+  const svg=document.getElementById("histChart");
+  const W=760,H=220,ml=58,mr=14,mt=12,mb=26;
+  const iw=W-ml-mr, ih=H-mt-mb;
+  const lo=finals[0],hi=finals[finals.length-1];
+  const bins=40, width=(hi-lo)/bins||1;
+  const counts=new Array(bins).fill(0);
+  finals.forEach(v=>{ let b=Math.min(bins-1,Math.floor((v-lo)/width)); counts[b]++; });
+  const maxC=Math.max(...counts);
+  const X=v=>ml+(v-lo)/(hi-lo)*iw, Y=c=>mt+ih-c/maxC*ih;
+  let s="";
+  for(let i=0;i<=4;i++){
+    const v=lo+(hi-lo)*i/4, y=mt+ih-ih*i/4;
+    s+=`<line class="gridline" x1="${ml}" y1="${y}" x2="${W-mr}" y2="${y}"/>`;
+    s+=`<text class="tick" x="${ml-8}" y="${y+3}" text-anchor="end">¥${Math.round(v)}</text>`;
+  }
+  counts.forEach((c,i)=>{
+    const x1=X(lo+i*width), x2=X(lo+(i+1)*width);
+    const color = (lo+i*width)<start ? "#35c98a" : "#ff6b6b";
+    s+=`<rect x="${x1}" y="${Y(c)}" width="${Math.max(1,x2-x1-1)}" height="${mt+ih-Y(c)}" fill="${color}" opacity="0.75"/>`;
+  });
+  // 分位线
+  [["5%",quantile(finals,0.05),"#5b9cff"],["50%",quantile(finals,0.5),"#ffb454"],["95%",quantile(finals,0.95),"#5b9cff"]].forEach(([lab,v,c])=>{
+    s+=`<line x1="${X(v)}" y1="${mt}" x2="${X(v)}" y2="${mt+ih}" stroke="${c}" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+    s+=`<text x="${X(v)}" y="${mt+10}" fill="${c}" font-size="10" text-anchor="middle">${lab}</text>`;
+  });
+  // 改动前的中位数位置（灰色虚线），映射到当前坐标系
+  if(prevMed!==undefined && prevMed!==null && prevLo!==undefined && prevHi!==undefined && prevHi>prevLo){
+    const px = ml + (prevMed-prevLo)/(prevHi-prevLo)*iw;
+    if(px>=ml && px<=W-mr){
+      s+=`<line x1="${px}" y1="${mt}" x2="${px}" y2="${mt+ih}" stroke="#9aa7bd" stroke-width="2" stroke-dasharray="6 4"/>`;
+      s+=`<text x="${px}" y="${mt+ih-4}" fill="#9aa7bd" font-size="10" text-anchor="middle">改动前中位</text>`;
+    }
+  }
+  s+=`<line class="axis" x1="${ml}" y1="${mt+ih}" x2="${W-mr}" y2="${mt+ih}"/>`;
+  svg.innerHTML=s;
+  return {med:quantile(finals,0.5), lo:finals[0], hi:finals[finals.length-1]};
+}
+
+// 主流程
+function run() {
+  const original=+document.getElementById("orig").value;
+  const listed=+document.getElementById("list").value;
+  const days=+document.getElementById("days").value;
+  const forecast=+document.getElementById("fc").value;
+  const vol=+document.getElementById("vol").value;
+  const seed=+seedEl.value||SEED;
+
+  const ref=estimate(original,state.cond,state.acc,state.cat,days);
+  const premium=(listed-ref)/ref;
+  const tier=TIERS.find(t=>premium<=t.max);
+
+  const sim=simulate(ref, forecast, vol, seed);
+
+  // ===== 与上次对比，生成变化量 =====
+  const refD  = deltaOf(ref, prev && prev.ref, "元", false, 0);       // 参考价涨=红(贵)
+  const premD = deltaOf(premium*100, prev && prev.prem, "个百分点", false, 1); // 溢价率涨=红(更贵)
+  const dropD = deltaOf(sim.dropProb*100, prev && prev.drop, "个百分点", true, 1); // 降价概率涨=绿(更好抄底)
+  const zoneD = deltaOf(sim.q5, prev && prev.zoneLow, "元", false, 0); // 入手区间下限涨=红
+
+  document.getElementById("kRef").textContent=fmt2(ref);
+  const pe=document.getElementById("kPrem");
+  pe.textContent=(premium*100).toFixed(2)+"%";
+  pe.className="v "+(premium<0?"down":"up");
+  const grade=document.getElementById("kGrade");
+  grade.innerHTML=`<span class="grade ${tier.cls}">${tier.name}</span>`;
+  document.getElementById("kDrop").textContent=(sim.dropProb*100).toFixed(2)+"%";
+  document.getElementById("kDropD").textContent=`${forecast} 天内跌破参考价`;
+  document.getElementById("kZone").textContent=fmt(sim.q5)+" ~ "+fmt(sim.q25);
+  document.getElementById("advice").textContent="💡 "+tier.advice+
+    ` 模拟显示 ${forecast} 天后有 ${(sim.dropProb*100).toFixed(1)}% 概率跌破参考价，可重点关注 ¥${Math.round(sim.q5)}~¥${Math.round(sim.q25)} 区间。`;
+
+  applyDelta("deltaRef", refD);
+  applyDelta("deltaPrem", premD);
+  applyDelta("deltaDrop", dropD);
+  applyDelta("deltaZone", zoneD);
+
+  // 有变化时闪烁对应卡片（首次不闪）
+  if(prev){
+    if(refD.cls!=="flat")  flashCard("cardRef");
+    if(premD.cls!=="flat") flashCard("cardPrem");
+    if(dropD.cls!=="flat") flashCard("cardDrop");
+    if(zoneD.cls!=="flat") flashCard("cardZone");
+  }
+
+  document.getElementById("sMean").textContent=fmt2(sim.mean);
+  document.getElementById("sStd").textContent=fmt2(sim.std);
+  document.getElementById("sCI").textContent=fmt2(sim.q5)+" ~ "+fmt2(sim.q95);
+  document.getElementById("q5").textContent=fmt2(sim.q5);
+  document.getElementById("q50").textContent=fmt2(sim.q50);
+  document.getElementById("q95").textContent=fmt2(sim.q95);
+
+  // 播报条：明确告诉用户"改了什么 → 结果怎么变"
+  const bc=document.getElementById("broadcast");
+  if(changeNote){
+    const parts=[];
+    if(refD.cls!=="flat")  parts.push(`参考价 <span class="${refD.cls==='up'?'arrow-up':'arrow-down'}">${refD.text}</span>`);
+    if(premD.cls!=="flat") parts.push(`溢价率 <span class="${premD.cls==='up'?'arrow-up':'arrow-down'}">${premD.text}</span>`);
+    if(dropD.cls!=="flat") parts.push(`降价概率 <span class="${dropD.cls==='up'?'arrow-up':'arrow-down'}">${dropD.text}</span>`);
+    bc.innerHTML = `🎯 <b>你刚改了：${changeNote}</b><br>` +
+      (parts.length ? `　结果变化：${parts.join("　·　")}` : "　结果本次无变化（相同输入必然相同输出，这就是可复现）");
+    changeNote="";   // 播报一次后清空
+  }
+
+  // 绘图，并把本次均值/分布保存为"改动前"供下次对比
+  const avgPath=drawPaths(sim.paths, ref, prev && prev.avgPath);
+  const histInfo=drawHist(sim.finals, ref, prev && prev.med, prev && prev.lo, prev && prev.hi);
+  prev={ref, prem:premium*100, drop:sim.dropProb*100, zoneLow:sim.q5,
+        avgPath, med:histInfo.med, lo:histInfo.lo, hi:histInfo.hi};
+}
+run();
+</script>
+</body>
+</html>
